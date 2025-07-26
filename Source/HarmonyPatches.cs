@@ -1,9 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Reflection;
+using System.Text;
+
 using HarmonyLib;
+
 using RimWorld;
+
 using Verse;
 using Verse.AI;
 
@@ -16,15 +19,36 @@ namespace HaulToStack
         private static readonly Type patchType = typeof(HarmonyPatches);
         private static MethodInfo delegatedFailCondition = null;
 
-        [Conditional("DEBUG")]
-        private static void LogTrace(string message)
+        private static string LogPrefix
         {
-            HaulToStack.Instance.Logger.Trace(message);
+            get { return "[com.jkluch.HaulToStack] "; }
         }
-        [Conditional("DEBUG")]
-        private static void LogMessage(string message)
+
+        //[Conditional("DEBUG")]
+        private static void LogVerbose(string message)
         {
-            HaulToStack.Instance.Logger.Message(message);
+            if (!(Prefs.DevMode && Prefs.LogVerbose))
+                return;
+            StringBuilder sb = new StringBuilder();
+            sb.Append(LogPrefix);
+            sb.Append(message);
+            Log.Message(LogPrefix + "[TRACE] " + message);
+        }
+        private static void LogDev(string message)
+        {
+            if (!Prefs.DevMode)
+                return;
+            Log.Message(LogPrefix + message);
+        }
+
+        private static void LogWarning(string message)
+        {
+            Log.Warning(LogPrefix + "[WARN] " + message);
+        }
+
+        private static void LogError(string message)
+        {
+            Log.Error(LogPrefix + "[ERROR] " + message);
         }
 
         static HarmonyPatches()
@@ -82,27 +106,27 @@ namespace HaulToStack
             const TargetIndex StoreCellInd = TargetIndex.B;
             LocalTargetInfo thing = __instance.job.GetTarget(HaulableInd);
             LocalTargetInfo destination = __instance.job.GetTarget(StoreCellInd);
-            LogTrace("---------------- Start of PreToilReservations_Postfix ----------------");
-            LogTrace("Pawn " + pawn.Name + " finding storage for: " + job.targetA.Thing.def.defName);
-            LogTrace("Stack limit:" + job.targetA.Thing.def.stackLimit);
-            LogTrace("Job Count:" + job.count);
-            LogTrace("Placing at: " + destination.Cell.GetSlotGroup(pawn.Map));
-            LogTrace("Error on fail set to: " + errorOnFailed.ToString());
-            LogTrace("Initial result: " + __result.ToString());
+            LogVerbose("---------------- Start of PreToilReservations_Postfix ----------------");
+            LogVerbose("Pawn " + pawn.Name + " finding storage for: " + job.targetA.Thing.def.defName);
+            LogVerbose("Stack limit:" + job.targetA.Thing.def.stackLimit);
+            LogVerbose("Job Count:" + job.count);
+            LogVerbose("Placing at: " + destination.Cell.GetSlotGroup(pawn.Map));
+            LogVerbose("Error on fail set to: " + errorOnFailed.ToString());
+            LogVerbose("Initial result: " + __result.ToString());
 
             //If stacklimit for this item is 1, then reserve the tile and the thing
             if (job.targetA.Thing.def.stackLimit <= 1)
             {
-                //LogTrace("Inside full reservation mode");
+                LogVerbose("Inside full reservation mode");
                 if (pawn.Reserve(destination, job, 1, -1, null, errorOnFailed))
                 {
-                    LogTrace("Pawn reserve was successful on destination");
+                    LogVerbose("Pawn reserve was successful on destination");
                     __result = pawn.Reserve(thing, job, 1, -1, null, errorOnFailed);
-                    LogTrace("Pawn reserve returned " + __result.ToString() + " on thing");
+                    LogVerbose("Pawn reserve returned " + __result.ToString() + " on thing");
                 }
                 else
                 {
-                    LogTrace("Failed to reserve destination, setting result to false");
+                    LogVerbose("Failed to reserve destination, setting result to false");
                     __result = false;
                 }
             }
@@ -111,55 +135,86 @@ namespace HaulToStack
             //I tried not reserving the thing but other pawns still wouldn't haul from that stack so we're going to just reserve it
             else
             {
-                //LogTrace("Reserving just the thing");
+                LogVerbose("Reserving just the thing");
                 __result = pawn.Reserve(thing, job, 1, -1, null, errorOnFailed);
             }
-            LogTrace("Final Result: " + __result.ToString());
+            LogVerbose("Final Result: " + __result.ToString());
+        }
+
+        static StorageSettings StorageSettingsGetter(ISlotGroup slotGroup)
+        {
+            
+            StorageSettings storageSettings = null;
+            if (slotGroup is SlotGroup aSlotGroup)
+            {
+                storageSettings = aSlotGroup.Settings;
+            }
+            else if (slotGroup is StorageGroup aStorageGroup)
+            {
+                storageSettings = aStorageGroup.GetStoreSettings();
+            }
+            else
+            {
+                LogWarning("slotGroup is type: " + slotGroup.GetType().ToString() + " but we expected SlotGroup or StorageGroup");
+            }
+            return storageSettings;
         }
 
         //See if closestSlot already contains Thing, if not double check the whole storage cell to see if there's an existing stack we want to force our Thing onto
         static void TryFindBestBetterStoreCellForWorker_Postfix(Thing t, Pawn carrier, Map map, Faction faction, ISlotGroup slotGroup, ref IntVec3 closestSlot)
         {
+            // null checker.. this shouldn't cause a failure but lets log it as a warning if it happens
+            if (t?.def?.defName == null || map == null || faction == null || slotGroup == null)
+            {
+                LogWarning("One of the parameters is null. t: " + t + ", carrier: " + carrier + ", map: " + map + ", faction: " + faction + ", slotGroup: " + slotGroup);
+                //return;
+            }
+
             // It's possible TryFindBestBetterStoreCellForWorker didn't find a valid slot in the slotGroup.
             // If this is the case then closestSlot is invalid and there's no reason to check further.
             if (!closestSlot.IsValid)
             {
                 return;
             }
-            if (closestSlot.GetThingList(map).Exists(item => item.def.defName == t.def.defName))
+         
+
+            if (closestSlot.GetThingList(map).Exists(item => item.def.defName == t?.def?.defName))
             {
-                LogTrace("The original location has: " + t?.def?.defName);
+                LogVerbose("The vanilla location has: " + t?.def?.defName);
                 return;
             }
-            else
+
+            StorageSettings storageSettings = StorageSettingsGetter(slotGroup);
+            if (slotGroup == null || !storageSettings.AllowedToAccept(t))
             {
-                //LogTrace("THE PLACE " + carrier.Name + " IS GOING TO HAUL TO DOESN'T HAVE: " + t.def.defName);
-                List<IntVec3> cellsList = slotGroup.CellsList;
-                foreach (IntVec3 cell in cellsList)
+                return;
+            }
+
+            //LogVerbose("THE PLACE " + carrier.Name + " IS GOING TO HAUL TO DOESN'T HAVE: " + t.def.defName);
+            List<IntVec3> cellsList = slotGroup.CellsList;
+            foreach (IntVec3 cell in cellsList)
+            {
+                if (cell.InBounds(map))
                 {
-                    if (cell.InBounds(map))
+                    //LogsTrace("cell in the provided slotGroup is in bounds");
+                    if (cell.GetThingList(map).Exists(item => item.def.defName == t.def.defName))
                     {
-                        //LogsTrace("cell in the provided slotGroup is in bounds");
-                        if (cell.GetThingList(map).Exists(item => item.def.defName == t.def.defName))
+                        if (StoreUtility.IsGoodStoreCell(cell, map, t, carrier, faction))
                         {
-                            if (StoreUtility.IsGoodStoreCell(cell, map, t, carrier, faction))
-                            {
-                                LogTrace(carrier.Name + "FOUND AN EXISTING TILE WITH " + t.def.defName);
-                                closestSlot = cell;
-                                return;
-                            }
+                            LogVerbose(carrier?.Name + "FOUND AN EXISTING TILE WITH " + t?.def?.defName);
+                            closestSlot = cell;
+                            return;
                         }
                     }
-                    else
-                    {
-                        LogTrace("cell in the provided slotGroup is out of bounds");
-                    }
                 }
-
-                LogTrace(carrier.Name + "'s CAN'T FIND EXISTING STACK OF " + t.def.defName + ".  USING PREDETERMINED STACK LOCATION.");
-                LogTrace("----------------------------------------------------------------------------------------------------");
-
+                else
+                {
+                    LogVerbose("cell in the provided slotGroup is out of bounds");
+                }
             }
+
+            LogVerbose(carrier?.Name + "'s CAN'T FIND EXISTING STACK OF " + t?.def?.defName + ".  USING PREDETERMINED STACK LOCATION.");
+            LogVerbose("----------------------------------------------------------------------------------------------------");
         }
 
 #if DEBUG
