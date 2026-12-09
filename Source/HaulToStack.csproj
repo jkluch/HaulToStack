@@ -1,62 +1,68 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{490E4771-3D83-447F-92E5-9118E05E6D14}</ProjectGuid>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <RootNamespace>HaulToStack</RootNamespace>
     <AssemblyName>HaulToStack</AssemblyName>
-    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
-    <FileAlignment>512</FileAlignment>
-    <Deterministic>true</Deterministic>
-    <TargetFrameworkProfile />
+    <!-- RimWorld loads Assemblies\HaulToStack.dll directly, so the output folder must stay
+         exactly as configured - no TFM subfolder appended. -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Single source of truth for the mod version. Bump this and rebuild: it flows into
+         AssemblyVersion, AssemblyFileVersion, AssemblyInformationalVersion and <modVersion> in
+         About\About.xml. Four parts at most, and keep it strictly numeric - the -dev marker for
+         Debug builds is added separately below. -->
+    <Version>1.7.0.0</Version>
+    <!-- Add dev suffix for non-release builds -->
+    <ModVersionSuffix Condition="'$(Configuration)' != 'Release'">-dev</ModVersionSuffix>
+    <ModVersion>$(Version)$(ModVersionSuffix)</ModVersion>
+    <InformationalVersion>$(ModVersion)</InformationalVersion>
+    <!-- Stops the SDK appending "+<git sha>" to the informational version, so Windows file
+         properties show exactly the version above and nothing else. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>HaulToStack</Product>
+    <Copyright>Copyright ©  2018</Copyright>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <DebugType>portable</DebugType>
     <Optimize>false</Optimize>
-    <OutputPath>..\v1.6\Assemblies\</OutputPath>
+    <OutputPath>..\v1.7\Assemblies\</OutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-    <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>portable</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>..\v1.6\Assemblies\</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <Prefer32Bit>false</Prefer32Bit>
+    <OutputPath>..\v1.7\Assemblies\</OutputPath>
+    <DefineConstants />
+    <WarningLevel>0</WarningLevel>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="System.Core" />
-    <Reference Include="System.Runtime.InteropServices.RuntimeInformation" />
+    <Compile Remove="JobDriver_HaulToCell_1.0.cs" />
+    <Compile Remove="JobDriver_HaulToCell_1.5.cs" />
+    <Compile Remove="JobDriver_HaulToCell_18.cs" />
+    <Compile Remove="JobDriver_HaulToCell_19.cs" />
+    <Compile Remove="JobDriver_HaulToStack.cs" />
   </ItemGroup>
+
   <ItemGroup>
-    <Compile Include="HarmonyPatches.cs" />
-    <Compile Include="HaulToStack.cs" />
-    <Compile Include="HaulUtils.cs" />
-    <Compile Include="PlannedHauls.cs" />
-    <Compile Include="Properties\AssemblyInfo.cs" />
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.5028" ExcludeAssets="runtime" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" ExcludeAssets="runtime" />
   </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Krafs.Rimworld.Ref">
-      <Version>1.6.4528</Version>
-      <ExcludeAssets>runtime</ExcludeAssets>
-    </PackageReference>
-    <PackageReference Include="Lib.Harmony">
-      <Version>2.3.6</Version>
-      <ExcludeAssets>runtime</ExcludeAssets>
-    </PackageReference>
-  </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+
   <PropertyGroup>
-    <PostBuildEvent>"$(ProjectDir)Install.bat" $(ConfigurationName) "$(ProjectDir)" "$(ProjectName)" "About Assemblies Languages Textures v1.6" "LoadFolders.xml"</PostBuildEvent>
+    <!-- MSBuild expands a property value when it is defined, and this PropertyGroup is evaluated
+         before Microsoft.Common.CurrentVersion.targets is imported, so $(ProjectDir),
+         $(ProjectName) and $(ConfigurationName) expand to nothing here. Visual Studio passes them
+         as global properties, which is why the install only ever worked from the IDE. Use the
+         reserved properties, which are available from the start of evaluation, so the install also
+         works from "dotnet build".  -->
+    <PostBuildEvent>powershell -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildProjectDirectory)\Install.ps1" -Configuration $(Configuration) -ProjectDir "$(MSBuildProjectDirectory)" -ModName "$(MSBuildProjectName)" -Dirs "About Assemblies Languages Textures v1.7" -Files "LoadFolders.xml" -Version "$(ModVersion)"</PostBuildEvent>
   </PropertyGroup>
+
 </Project>
