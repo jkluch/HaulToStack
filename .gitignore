@@ -19,3 +19,10 @@ Version.cpp
 *.sln
 .vs/
 packages/
+.github/upgrades/
+Source/JobDriver_*
+About/OldPreview.png
+About/PublishedFileId.txt
+DEBUG_HOWTO.txt
+Steam_Workshop_Upload.txt
+notes.md

@@ -2,6 +2,7 @@
 <ModMetaData>
 	<name>Haul to Stack</name>
 	<author>ItsComcastic</author>
+	<modVersion>1.7.0.0</modVersion>
 	<supportedVersions>
 		<li>1.0</li>
 		<li>1.1</li>
@@ -10,6 +11,7 @@
 		<li>1.4</li>
 		<li>1.5</li>
 		<li>1.6</li>
+		<li>1.7</li>
 	</supportedVersions>
 	<packageId>jkluch.HaulToStack</packageId>
 	<modDependencies>
@@ -26,7 +28,7 @@
 		<li>brrainz.harmony</li>
 	</loadAfter>
   <description>
-&lt;size=18&gt;Compatible with Version 1.0-1.6&lt;/size&gt;
+&lt;size=18&gt;Compatible with Version 1.0-1.7&lt;/size&gt;
 
 &lt;size=18&gt;Features&lt;/size&gt;
 Haulers will check for an existing stack to add it's item to.
